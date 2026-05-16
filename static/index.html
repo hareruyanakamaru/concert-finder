@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>オーケストラ コンサート情報</title>
+<style>
+  :root {
+    --navy: #0d1b3e;
+    --navy-light: #1a2f5c;
+    --gold: #c9a84c;
+    --gold-light: #e8c97a;
+    --cream: #faf8f3;
+    --gray: #6b7280;
+    --gray-light: #f3f4f6;
+    --border: #e5e7eb;
+    --red: #ef4444;
+    --shadow: 0 2px 12px rgba(13,27,62,0.10);
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif; background: var(--cream); color: #1f2937; min-height: 100vh; }
+
+  /* ヘッダー */
+  header {
+    background: linear-gradient(135deg, var(--navy) 0%, var(--navy-light) 100%);
+    color: white;
+    padding: 0 1.5rem;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    height: 60px;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    box-shadow: 0 2px 16px rgba(0,0,0,0.3);
+  }
+  header h1 {
+    font-size: 1.1rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: var(--gold-light);
+    flex: 1;
+  }
+  header h1 span { color: white; font-weight: 400; font-size: 0.85rem; margin-left: 0.5rem; }
+  #scrape-btn {
+    background: var(--gold);
+    color: var(--navy);
+    border: none;
+    border-radius: 20px;
+    padding: 0.4rem 1rem;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.2s;
+    white-space: nowrap;
+  }
+  #scrape-btn:hover { background: var(--gold-light); }
+  #scrape-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+  /* メインレイアウト */
+  .layout { display: flex; min-height: calc(100vh - 60px); }
+
+  /* サイドバー */
+  aside {
+    width: 280px;
+    min-width: 260px;
+    background: white;
+    border-right: 1px solid var(--border);
+    padding: 1.25rem;
+    overflow-y: auto;
+    height: calc(100vh - 60px);
+    position: sticky;
+    top: 60px;
+  }
+  .filter-section { margin-bottom: 1.5rem; }
+  .filter-section h3 {
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    color: var(--gray);
+    text-transform: uppercase;
+    margin-bottom: 0.6rem;
+    padding-bottom: 0.4rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .filter-section label { display: block; font-size: 0.85rem; margin-bottom: 0.4rem; color: #374151; }
+  .filter-section input[type="text"],
+  .filter-section input[type="date"],
+  .filter-section input[type="number"],
+  .filter-section select {
+    width: 100%;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.45rem 0.6rem;
+    font-size: 0.85rem;
+    outline: none;
+    transition: border 0.2s;
+    background: var(--gray-light);
+    color: #1f2937;
+  }
+  .filter-section input:focus,
+  .filter-section select:focus { border-color: var(--navy); background: white; }
+  .price-row { display: flex; gap: 0.5rem; align-items: center; font-size: 0.8rem; color: var(--gray); }
+  .price-row input { flex: 1; }
+  .chip-group { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+  .chip {
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 0.3rem 0.75rem;
+    font-size: 0.78rem;
+    cursor: pointer;
+    background: white;
+    color: #374151;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+  .chip:hover { border-color: var(--navy); color: var(--navy); }
+  .chip.active { background: var(--navy); color: white; border-color: var(--navy); }
+  #reset-btn {
+    width: 100%;
+    padding: 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: white;
+    color: var(--gray);
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: all 0.2s;
+    margin-top: 0.5rem;
+  }
+  #reset-btn:hover { background: var(--gray-light); color: #1f2937; }
+
+  /* コンテンツエリア */
+  main { flex: 1; padding: 1.5rem; overflow: hidden; }
+  .top-bar {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+    flex-wrap: wrap;
+  }
+  #search-input {
+    flex: 1;
+    min-width: 200px;
+    border: 2px solid var(--border);
+    border-radius: 10px;
+    padding: 0.6rem 1rem;
+    font-size: 0.95rem;
+    outline: none;
+    transition: border 0.2s;
+    background: white;
+  }
+  #search-input:focus { border-color: var(--navy); }
+  #result-count { font-size: 0.85rem; color: var(--gray); white-space: nowrap; }
+
+  /* コンサートグリッド */
+  #concert-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 1.1rem;
+  }
+  .concert-card {
+    background: white;
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    border: 1px solid var(--border);
+    overflow: hidden;
+    transition: transform 0.15s, box-shadow 0.15s;
+    display: flex;
+    flex-direction: column;
+  }
+  .concert-card:hover { transform: translateY(-2px); box-shadow: 0 6px 24px rgba(13,27,62,0.15); }
+  .card-header {
+    background: linear-gradient(135deg, var(--navy), var(--navy-light));
+    color: white;
+    padding: 0.9rem 1rem 0.75rem;
+  }
+  .card-orchestra {
+    font-size: 0.72rem;
+    color: var(--gold-light);
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    margin-bottom: 0.35rem;
+  }
+  .card-title {
+    font-size: 0.92rem;
+    font-weight: 700;
+    line-height: 1.4;
+    margin-bottom: 0.4rem;
+  }
+  .card-conductor {
+    font-size: 0.78rem;
+    color: rgba(255,255,255,0.75);
+  }
+  .card-conductor span { color: var(--gold-light); }
+  .card-body { padding: 0.85rem 1rem; flex: 1; }
+  .card-meta { display: flex; flex-direction: column; gap: 0.4rem; margin-bottom: 0.7rem; }
+  .meta-row { display: flex; align-items: flex-start; gap: 0.5rem; font-size: 0.82rem; color: #374151; }
+  .meta-icon { width: 16px; text-align: center; flex-shrink: 0; margin-top: 1px; color: var(--gray); }
+  .programs { margin-top: 0.5rem; }
+  .program-item {
+    font-size: 0.8rem;
+    color: #4b5563;
+    padding: 0.2rem 0;
+    border-bottom: 1px dashed var(--border);
+    line-height: 1.4;
+  }
+  .program-item:last-child { border-bottom: none; }
+  .program-composer { font-weight: 600; color: var(--navy-light); margin-right: 0.3rem; }
+  .card-footer {
+    padding: 0.7rem 1rem;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--gray-light);
+  }
+  .price-tag { font-size: 0.85rem; font-weight: 700; color: var(--navy); }
+  .price-free { color: #059669; }
+  .genre-chips { display: flex; gap: 0.3rem; flex-wrap: wrap; }
+  .genre-chip {
+    font-size: 0.68rem;
+    padding: 0.18rem 0.5rem;
+    border-radius: 10px;
+    background: var(--navy);
+    color: white;
+    white-space: nowrap;
+  }
+  .card-link {
+    display: inline-block;
+    background: var(--gold);
+    color: var(--navy);
+    text-decoration: none;
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 0.35rem 0.75rem;
+    border-radius: 20px;
+    transition: background 0.15s;
+    white-space: nowrap;
+  }
+  .card-link:hover { background: var(--gold-light); }
+  .date-badge {
+    display: inline-block;
+    background: var(--gold);
+    color: var(--navy);
+    font-weight: 700;
+    font-size: 0.75rem;
+    padding: 0.15rem 0.5rem;
+    border-radius: 6px;
+    margin-left: 0.4rem;
+  }
+
+  /* ローディング・空状態 */
+  #loading { display: none; text-align: center; padding: 4rem; color: var(--gray); }
+  #loading .spinner {
+    width: 40px; height: 40px;
+    border: 3px solid var(--border);
+    border-top-color: var(--navy);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    margin: 0 auto 1rem;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #empty { display: none; text-align: center; padding: 4rem; color: var(--gray); }
+  #empty .icon { font-size: 3rem; margin-bottom: 1rem; }
+
+  /* モバイル */
+  #filter-toggle {
+    display: none;
+    background: var(--navy);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    padding: 0.5rem 1rem;
+    font-size: 0.85rem;
+    cursor: pointer;
+  }
+  @media (max-width: 768px) {
+    .layout { flex-direction: column; }
+    aside {
+      width: 100%;
+      height: auto;
+      position: static;
+      display: none;
+      border-right: none;
+      border-bottom: 1px solid var(--border);
+    }
+    aside.open { display: block; }
+    #filter-toggle { display: block; }
+    #concert-grid { grid-template-columns: 1fr; }
+  }
+
+  /* トーストメッセージ */
+  #toast {
+    position: fixed;
+    bottom: 2rem;
+    right: 2rem;
+    background: var(--navy);
+    color: white;
+    padding: 0.8rem 1.2rem;
+    border-radius: 10px;
+    font-size: 0.85rem;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s;
+    z-index: 999;
+    max-width: 280px;
+  }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🎼 オーケストラ コンサート<span>日本全国の公演情報</span></h1>
+  <button id="scrape-btn" onclick="triggerScrape()">🔄 最新情報を取得</button>
+</header>
+
+<div class="layout">
+  <!-- サイドバー（絞り込み） -->
+  <aside id="sidebar">
+    <div class="filter-section">
+      <h3>地域</h3>
+      <div class="chip-group" id="prefecture-chips"></div>
+    </div>
+
+    <div class="filter-section">
+      <h3>オーケストラ</h3>
+      <select id="filter-orchestra">
+        <option value="">すべて</option>
+      </select>
+    </div>
+
+    <div class="filter-section">
+      <h3>指揮者</h3>
+      <input type="text" id="filter-conductor" placeholder="例：大野和士" />
+    </div>
+
+    <div class="filter-section">
+      <h3>作曲家</h3>
+      <input type="text" id="filter-composer" placeholder="例：ベートーヴェン" />
+    </div>
+
+    <div class="filter-section">
+      <h3>ジャンル</h3>
+      <div class="chip-group">
+        <span class="chip" data-genre="交響楽" onclick="toggleChip(this, 'genre')">交響楽</span>
+        <span class="chip" data-genre="協奏曲" onclick="toggleChip(this, 'genre')">協奏曲</span>
+        <span class="chip" data-genre="室内楽" onclick="toggleChip(this, 'genre')">室内楽</span>
+        <span class="chip" data-genre="オペラ" onclick="toggleChip(this, 'genre')">オペラ</span>
+        <span class="chip" data-genre="リサイタル" onclick="toggleChip(this, 'genre')">リサイタル</span>
+      </div>
+    </div>
+
+    <div class="filter-section">
+      <h3>曜日</h3>
+      <div class="chip-group">
+        <span class="chip" data-day="平日" onclick="toggleChip(this, 'day')">平日</span>
+        <span class="chip" data-day="土曜" onclick="toggleChip(this, 'day')">土曜</span>
+        <span class="chip" data-day="日曜" onclick="toggleChip(this, 'day')">日曜</span>
+      </div>
+    </div>
+
+    <div class="filter-section">
+      <h3>料金（円）</h3>
+      <div class="price-row">
+        <input type="number" id="filter-min-price" placeholder="下限" min="0" step="500" />
+        <span>〜</span>
+        <input type="number" id="filter-max-price" placeholder="上限" min="0" step="500" />
+      </div>
+      <div class="chip-group" style="margin-top:0.5rem">
+        <span class="chip" onclick="setPrice(0,3000)">〜3,000円</span>
+        <span class="chip" onclick="setPrice(0,5000)">〜5,000円</span>
+        <span class="chip" onclick="setPrice(0,8000)">〜8,000円</span>
+        <span class="chip" onclick="setPrice(0,0)">無料</span>
+      </div>
+    </div>
+
+    <div class="filter-section">
+      <h3>日付</h3>
+      <label>from</label>
+      <input type="date" id="filter-date-from" />
+      <label style="margin-top:0.4rem">to</label>
+      <input type="date" id="filter-date-to" />
+      <div class="chip-group" style="margin-top:0.5rem">
+        <span class="chip" onclick="setDatePreset('week')">今週</span>
+        <span class="chip" onclick="setDatePreset('month')">今月</span>
+        <span class="chip" onclick="setDatePreset('3months')">3ヶ月</span>
+      </div>
+    </div>
+
+    <div class="filter-section">
+      <h3>会場</h3>
+      <select id="filter-venue">
+        <option value="">すべて</option>
+      </select>
+    </div>
+
+    <button id="reset-btn" onclick="resetFilters()">フィルターをリセット</button>
+  </aside>
+
+  <!-- メインコンテンツ -->
+  <main>
+    <div class="top-bar">
+      <button id="filter-toggle" onclick="document.getElementById('sidebar').classList.toggle('open')">
+        ☰ 絞り込み
+      </button>
+      <input type="text" id="search-input" placeholder="🔍 曲名・作曲家・オーケストラ名など..." oninput="debounceSearch()" />
+      <span id="result-count"></span>
+    </div>
+
+    <div id="loading"><div class="spinner"></div>読み込み中...</div>
+    <div id="empty">
+      <div class="icon">🎻</div>
+      <p>条件に合う公演が見つかりませんでした</p>
+    </div>
+    <div id="concert-grid"></div>
+  </main>
+</div>
+
+<div id="toast"></div>
+
+<script>
+  const state = {
+    prefecture: null,
+    genre: null,
+    day: null,
+  };
+  let searchTimer = null;
+
+  // 初期化
+  async function init() {
+    await loadFilterOptions();
+    await loadConcerts();
+  }
+
+  async function loadFilterOptions() {
+    try {
+      const res = await fetch("/api/filter-options");
+      const data = await res.json();
+
+      // オーケストラ
+      const orchSel = document.getElementById("filter-orchestra");
+      data.orchestras.forEach(o => {
+        const opt = document.createElement("option");
+        opt.value = o; opt.textContent = o;
+        orchSel.appendChild(opt);
+      });
+
+      // 会場
+      const venueSel = document.getElementById("filter-venue");
+      data.venues.forEach(v => {
+        const opt = document.createElement("option");
+        opt.value = v; opt.textContent = v;
+        venueSel.appendChild(opt);
+      });
+
+      // 都道府県チップ
+      const prefContainer = document.getElementById("prefecture-chips");
+      data.prefectures.forEach(p => {
+        const chip = document.createElement("span");
+        chip.className = "chip";
+        chip.dataset.pref = p;
+        chip.textContent = p;
+        chip.onclick = () => toggleChip(chip, "prefecture");
+        prefContainer.appendChild(chip);
+      });
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
+  function getParams() {
+    const params = new URLSearchParams();
+    const q = document.getElementById("search-input").value.trim();
+    const orch = document.getElementById("filter-orchestra").value;
+    const conductor = document.getElementById("filter-conductor").value.trim();
+    const composer = document.getElementById("filter-composer").value.trim();
+    const venue = document.getElementById("filter-venue").value;
+    const minP = document.getElementById("filter-min-price").value;
+    const maxP = document.getElementById("filter-max-price").value;
+    const dateFrom = document.getElementById("filter-date-from").value;
+    const dateTo = document.getElementById("filter-date-to").value;
+
+    if (q) params.set("q", q);
+    if (orch) params.set("orchestra", orch);
+    if (conductor) params.set("conductor", conductor);
+    if (composer) params.set("composer", composer);
+    if (venue) params.set("venue", venue);
+    if (state.prefecture) params.set("prefecture", state.prefecture);
+    if (state.genre) params.set("genre", state.genre);
+    if (state.day) params.set("day_type", state.day);
+    if (minP) params.set("min_price", minP);
+    if (maxP) params.set("max_price", maxP);
+    if (dateFrom) params.set("date_from", dateFrom);
+    if (dateTo) params.set("date_to", dateTo);
+
+    return params;
+  }
+
+  async function loadConcerts() {
+    document.getElementById("loading").style.display = "block";
+    document.getElementById("empty").style.display = "none";
+    document.getElementById("concert-grid").innerHTML = "";
+
+    try {
+      const params = getParams();
+      const res = await fetch(`/api/concerts?${params}`);
+      const data = await res.json();
+
+      document.getElementById("loading").style.display = "none";
+      document.getElementById("result-count").textContent = `${data.total}件の公演`;
+
+      if (data.concerts.length === 0) {
+        document.getElementById("empty").style.display = "block";
+        return;
+      }
+
+      const grid = document.getElementById("concert-grid");
+      data.concerts.forEach(c => {
+        grid.appendChild(buildCard(c));
+      });
+    } catch (e) {
+      document.getElementById("loading").style.display = "none";
+      console.error(e);
+    }
+  }
+
+  function buildCard(c) {
+    const card = document.createElement("div");
+    card.className = "concert-card";
+
+    // 日付フォーマット
+    const dateStr = c.date ? formatDate(c.date) : "";
+    const timeStr = c.time || "";
+    const dayType = c.day_type ? `<span class="date-badge">${c.day_type}</span>` : "";
+
+    // 曲目リスト
+    let programsHtml = "";
+    if (c.programs && c.programs.length > 0) {
+      programsHtml = `<div class="programs">` +
+        c.programs.map(p => `
+          <div class="program-item">
+            <span class="program-composer">${esc(p.composer)}</span>${esc(p.piece)}
+          </div>`).join("") +
+        `</div>`;
+    }
+
+    // 金額表示
+    let priceHtml = "";
+    if (c.min_price === 0 || c.min_price === null) {
+      priceHtml = `<span class="price-tag price-free">無料</span>`;
+    } else if (c.price_text) {
+      priceHtml = `<span class="price-tag">💴 ${esc(c.price_text)}</span>`;
+    } else if (c.min_price) {
+      const maxStr = c.max_price ? `〜${c.max_price.toLocaleString()}円` : "円〜";
+      priceHtml = `<span class="price-tag">💴 ${c.min_price.toLocaleString()}${maxStr}</span>`;
+    }
+
+    // ジャンルチップ
+    const genresHtml = (c.genres || []).map(g =>
+      `<span class="genre-chip">${esc(g)}</span>`).join("");
+
+    card.innerHTML = `
+      <div class="card-header">
+        <div class="card-orchestra">${esc(c.orchestra || "")}</div>
+        <div class="card-title">${esc(c.title)}</div>
+        ${c.conductor ? `<div class="card-conductor">指揮 <span>${esc(c.conductor)}</span></div>` : ""}
+      </div>
+      <div class="card-body">
+        <div class="card-meta">
+          <div class="meta-row">
+            <span class="meta-icon">📅</span>
+            <span>${dateStr} ${timeStr} ${dayType}</span>
+          </div>
+          <div class="meta-row">
+            <span class="meta-icon">📍</span>
+            <span>${esc(c.venue || "")}${c.prefecture ? `（${esc(c.prefecture)}）` : ""}</span>
+          </div>
+          ${c.soloists ? `<div class="meta-row"><span class="meta-icon">🎻</span><span>${esc(c.soloists)}</span></div>` : ""}
+        </div>
+        ${programsHtml}
+      </div>
+      <div class="card-footer">
+        <div>
+          <div style="margin-bottom:0.3rem">${priceHtml}</div>
+          <div class="genre-chips">${genresHtml}</div>
+        </div>
+        ${c.url ? `<a class="card-link" href="${esc(c.url)}" target="_blank" rel="noopener">詳細 →</a>` : ""}
+      </div>
+    `;
+    return card;
+  }
+
+  function formatDate(dateStr) {
+    try {
+      const d = new Date(dateStr + "T00:00:00");
+      const days = ["日", "月", "火", "水", "木", "金", "土"];
+      return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日（${days[d.getDay()]}）`;
+    } catch (e) { return dateStr; }
+  }
+
+  function esc(s) {
+    if (!s) return "";
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  function debounceSearch() {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(loadConcerts, 400);
+  }
+
+  function toggleChip(el, type) {
+    const value = el.dataset.pref || el.dataset.genre || el.dataset.day;
+    if (state[type] === value) {
+      state[type] = null;
+      el.classList.remove("active");
+    } else {
+      // 同じグループの他チップをリセット
+      document.querySelectorAll(`.chip[data-${type === "prefecture" ? "pref" : type}]`).forEach(c => c.classList.remove("active"));
+      state[type] = value;
+      el.classList.add("active");
+    }
+    loadConcerts();
+  }
+
+  function setPrice(min, max) {
+    document.getElementById("filter-min-price").value = min || "";
+    document.getElementById("filter-max-price").value = max || "";
+    loadConcerts();
+  }
+
+  function setDatePreset(preset) {
+    const today = new Date();
+    const fmt = d => d.toISOString().split("T")[0];
+    document.getElementById("filter-date-from").value = fmt(today);
+    if (preset === "week") {
+      const end = new Date(today); end.setDate(today.getDate() + 7);
+      document.getElementById("filter-date-to").value = fmt(end);
+    } else if (preset === "month") {
+      const end = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+      document.getElementById("filter-date-to").value = fmt(end);
+    } else if (preset === "3months") {
+      const end = new Date(today); end.setMonth(today.getMonth() + 3);
+      document.getElementById("filter-date-to").value = fmt(end);
+    }
+    loadConcerts();
+  }
+
+  function resetFilters() {
+    document.getElementById("search-input").value = "";
+    document.getElementById("filter-orchestra").value = "";
+    document.getElementById("filter-conductor").value = "";
+    document.getElementById("filter-composer").value = "";
+    document.getElementById("filter-venue").value = "";
+    document.getElementById("filter-min-price").value = "";
+    document.getElementById("filter-max-price").value = "";
+    document.getElementById("filter-date-from").value = "";
+    document.getElementById("filter-date-to").value = "";
+    document.querySelectorAll(".chip.active").forEach(c => c.classList.remove("active"));
+    state.prefecture = null;
+    state.genre = null;
+    state.day = null;
+    loadConcerts();
+  }
+
+  async function triggerScrape() {
+    const btn = document.getElementById("scrape-btn");
+    btn.disabled = true;
+    btn.textContent = "取得中...";
+    try {
+      await fetch("/api/scrape", { method: "POST" });
+      showToast("最新情報の取得を開始しました（数分かかります）");
+      setTimeout(() => { loadConcerts(); }, 10000);
+    } catch (e) {
+      showToast("エラーが発生しました");
+    } finally {
+      setTimeout(() => { btn.disabled = false; btn.textContent = "🔄 最新情報を取得"; }, 3000);
+    }
+  }
+
+  function showToast(msg) {
+    const t = document.getElementById("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    setTimeout(() => t.classList.remove("show"), 4000);
+  }
+
+  // フィルター変化で即検索
+  ["filter-orchestra", "filter-venue"].forEach(id => {
+    document.getElementById(id).addEventListener("change", loadConcerts);
+  });
+  ["filter-conductor", "filter-composer"].forEach(id => {
+    document.getElementById(id).addEventListener("input", debounceSearch);
+  });
+  ["filter-min-price", "filter-max-price"].forEach(id => {
+    document.getElementById(id).addEventListener("change", loadConcerts);
+  });
+  ["filter-date-from", "filter-date-to"].forEach(id => {
+    document.getElementById(id).addEventListener("change", loadConcerts);
+  });
+
+  init();
+</script>
+</body>
+</html>
